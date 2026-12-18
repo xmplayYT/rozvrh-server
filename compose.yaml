@@ -1,0 +1,13 @@
+services:
+  rozvrh-scheduler:
+    build: .
+    container_name: rozvrh-scheduler
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: Europe/Prague
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
