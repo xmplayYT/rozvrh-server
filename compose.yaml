@@ -6,8 +6,18 @@ services:
     env_file: .env
     environment:
       TZ: Europe/Prague
+      ARCHIVE_DIR: /data
+      ARCHIVE_PORT: 8787
+      ARCHIVE_LOCAL_URL: http://127.0.0.1:8787
+    ports:
+      - "8787:8787"
+    volumes:
+      - rozvrh-archive:/data
     read_only: true
-    security_opt:
-      - no-new-privileges:true
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  rozvrh-archive: {}
