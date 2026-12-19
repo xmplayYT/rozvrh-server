@@ -4,7 +4,7 @@ This self-contained Compose app runs the scheduler and persistent archive API on
 
 ## Install
 
-1. The `AUTOPRINT_KEY` was exposed in a shared screenshot. Generate a new key and set the same value as a Worker secret and a Pages secret. Never paste it into chat, source code, or a command argument.
+1. Generate a new key and set the same value as a Worker secret and a Pages secret. Never paste it into chat, source code, or a command argument.
 2. Deploy the updated Worker and Pages code. Ensure `DEBUG_USER_IDS` contains only your Clerk account ID. The archive URL can be added to Pages after the VM service is running.
 4. Copy this entire updated `hexos` directory to the VM.
 5. Copy `.env.example` to `.env`. Set `WORKER_URL`, `AUTOPRINT_KEY`, `SITE_URL` (the deployed Pages origin), and a distinct random `ARCHIVE_TOKEN`. For example, run `openssl rand -hex 32` on the VM and put its output in `.env`; do not reuse `AUTOPRINT_KEY`. A bare worker hostname is accepted and treated as HTTPS. Keep `.env` private:
