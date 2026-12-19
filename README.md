@@ -4,7 +4,7 @@ This self-contained Compose app runs the schedule on the VM. The existing Cloudf
 
 ## Install
 
-1. The key was exposed in a shared screenshot. Generate a new `AUTOPRINT_KEY` and set that same value as a Worker secret (`cd worker && npx wrangler secret put AUTOPRINT_KEY`) and a Pages secret (`npx wrangler pages secret put AUTOPRINT_KEY --project-name zaghorice-rozvrh`). Never paste the value into chat, source code, or a command argument.
+1. Generate a new `AUTOPRINT_KEY` and set that same value as a Worker secret (`cd worker && npx wrangler secret put AUTOPRINT_KEY`) and a Pages secret (`npx wrangler pages secret put AUTOPRINT_KEY --project-name zaghorice-rozvrh`). Never paste the value into chat, source code, or a command argument.
 2. Deploy the updated Worker code (`cd worker && npx wrangler deploy`) and redeploy Pages so the new secret and debug API are active (`npx wrangler pages deploy . --project-name zaghorice-rozvrh`). Ensure `DEBUG_USER_IDS` contains only your Clerk account ID.
 3. Copy this entire updated `hexos` directory to the VM.
 4. Copy `.env.example` to `.env`. Set `WORKER_URL` to the deployed Worker URL and `AUTOPRINT_KEY` to the new secret. A bare worker hostname is accepted and treated as HTTPS. Keep `.env` private:
