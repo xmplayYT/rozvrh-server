@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const job = process.argv[2];
-if (!['daily', 'push', 'stats'].includes(job)) {
-  console.error('Usage: node schedule.mjs <daily|push|stats>');
+if (!['daily', 'push', 'stats', 'heartbeat'].includes(job)) {
+  console.error('Usage: node schedule.mjs <daily|push|stats|heartbeat>');
   process.exit(2);
 }
 
@@ -14,7 +14,7 @@ if (!workerUrl || !key) {
 
 let endpoint;
 try {
-  endpoint = new URL(workerUrl);
+  endpoint = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(workerUrl) ? workerUrl : `https://${workerUrl}`);
   if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password) throw new Error();
 } catch {
   console.error('WORKER_URL must be an HTTPS URL without embedded credentials.');

@@ -47,6 +47,7 @@ function checkSchedule() {
   const weekday = (p) => !['Sat', 'Sun'].includes(p.weekday);
   const matches = [];
 
+  if (+utc.minute % 5 === 0) matches.push(['heartbeat', stamp(utc)]);
   if (weekday(prague) && prague.minute === '00' && +prague.hour >= 3 && +prague.hour <= 8) matches.push(['daily', stamp(prague)]);
   if (weekday(prague) && +prague.hour >= 6 && +prague.hour <= 17 && +prague.minute % 5 === 0) matches.push(['push', stamp(prague)]);
   if (weekday(utc) && utc.hour === '14' && utc.minute === '30') matches.push(['stats', stamp(utc)]);
@@ -60,9 +61,12 @@ function checkSchedule() {
 
 const startedAt = new Date();
 const pragueNow = stamp(parts(startedAt, 'Europe/Prague'));
+const utcNow = stamp(parts(startedAt, 'UTC'));
 lastMinute.set('daily', pragueNow);
 lastMinute.set('push', pragueNow);
-lastMinute.set('stats', stamp(parts(startedAt, 'UTC')));
+lastMinute.set('stats', utcNow);
+lastMinute.set('heartbeat', utcNow);
 console.log(`Rozvrh scheduler started at ${startedAt.toISOString()}`);
+run('heartbeat');
 checkSchedule();
 setInterval(checkSchedule, 10_000);
