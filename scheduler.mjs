@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startArchiveBackup } from './archive-backup.mjs';
+import { isDailyStartupTime, isWithinServiceHours } from './schedule-window.mjs';
 
 if (!process.env.WORKER_URL || !process.env.AUTOPRINT_KEY || !process.env.SITE_URL || !process.env.ARCHIVE_TOKEN) {
   throw new Error('Set WORKER_URL, AUTOPRINT_KEY, SITE_URL, and ARCHIVE_TOKEN in the Compose .env file.');
@@ -52,12 +53,13 @@ function checkSchedule() {
   const utc = parts(now, 'UTC');
   const weekday = (p) => !['Sat', 'Sun'].includes(p.weekday);
   const matches = [];
+  const serviceOpen = isWithinServiceHours(prague);
 
-  if (+utc.minute % 5 === 0) matches.push(['heartbeat', stamp(utc)]);
-  if (weekday(prague) && prague.minute === '00' && +prague.hour >= 3 && +prague.hour <= 8) matches.push(['daily', stamp(prague)]);
-  if (weekday(prague) && +prague.hour >= 6 && +prague.hour <= 17 && +prague.minute % 5 === 0) matches.push(['push', stamp(prague)]);
-  if (weekday(utc) && utc.hour === '14' && utc.minute === '30') matches.push(['stats', stamp(utc)]);
-  if (+prague.minute % 30 === 0) matches.push(['archive-full', stamp(prague)]);
+  if (serviceOpen && +utc.minute % 5 === 0) matches.push(['heartbeat', stamp(utc)]);
+  if (serviceOpen && weekday(prague) && prague.minute === '00' && +prague.hour >= 5 && +prague.hour <= 8) matches.push(['daily', stamp(prague)]);
+  if (serviceOpen && weekday(prague) && +prague.hour >= 6 && +prague.hour <= 17 && +prague.minute % 5 === 0) matches.push(['push', stamp(prague)]);
+  if (serviceOpen && weekday(utc) && utc.hour === '14' && utc.minute === '30') matches.push(['stats', stamp(utc)]);
+  if (serviceOpen && +prague.minute % 30 === 0) matches.push(['archive-full', stamp(prague)]);
 
   for (const [job, minute] of matches) {
     if (lastMinute.get(job) === minute) continue;
@@ -67,14 +69,19 @@ function checkSchedule() {
 }
 
 const startedAt = new Date();
-const pragueNow = stamp(parts(startedAt, 'Europe/Prague'));
+const pragueParts = parts(startedAt, 'Europe/Prague');
+const pragueNow = stamp(pragueParts);
 const utcNow = stamp(parts(startedAt, 'UTC'));
 lastMinute.set('daily', pragueNow);
 lastMinute.set('push', pragueNow);
 lastMinute.set('stats', utcNow);
 lastMinute.set('heartbeat', utcNow);
+lastMinute.set('archive-full', pragueNow);
 console.log(`Rozvrh scheduler started at ${startedAt.toISOString()}`);
-run('heartbeat');
-run('archive-full');
+if (isWithinServiceHours(pragueParts)) {
+  run('heartbeat');
+  run('archive-full');
+  if (!['Sat', 'Sun'].includes(pragueParts.weekday) && isDailyStartupTime(pragueParts)) run('daily');
+}
 checkSchedule();
 setInterval(checkSchedule, 10_000);
