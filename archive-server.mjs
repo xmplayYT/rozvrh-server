@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { timingSafeEqual, randomUUID } from 'node:crypto';
+import { getArchiveBackupStatus, startArchiveBackup } from './archive-backup.mjs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 const PORT = Math.max(1, Math.min(65535, Number(process.env.ARCHIVE_PORT) || 8787));
 const ROOT = resolve(process.env.ARCHIVE_DIR || '/data');
 const TOKEN = process.env.ARCHIVE_TOKEN || '';
+const BACKUP_TOKEN = process.env.ARCHIVE_TRIGGER_TOKEN || '';
 if (Buffer.byteLength(TOKEN, 'utf8') < 32) throw new Error('ARCHIVE_TOKEN must be at least 32 bytes; generate a random value for the Compose .env file.');
 const BODY_LIMIT = 12 * 1024 * 1024;
 const ASSET_LIMIT = 20 * 1024 * 1024;
@@ -53,12 +55,13 @@ async function jsonBody(req) {
     throw Object.assign(new Error('Invalid JSON body'), { status: 400 });
   }
 }
-function authorized(req) {
+function authorizedWithToken(req, token) {
   const given = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1] || '';
-  if (!TOKEN || !given) return false;
-  const a = Buffer.from(TOKEN), b = Buffer.from(given);
+  if (!token || !given) return false;
+  const a = Buffer.from(token), b = Buffer.from(given);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+const authorized = (req) => authorizedWithToken(req, TOKEN);
 
 async function saveSnapshot(category, key, value) {
   const dir = resolveInside(ROOT, category, key);
@@ -70,13 +73,17 @@ async function saveSnapshot(category, key, value) {
   const data = value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).filter(([name]) => name !== 'archivedAt' && name !== 'archiveAt'))
     : value;
+  const previous = await readSnapshot(latest);
+  const unchanged = previous && JSON.stringify(previous.data) === JSON.stringify(data);
   const snapshot = { archivedAt, data };
   const encoded = JSON.stringify(snapshot);
   const temp = resolveInside(dir, `.latest-${randomUUID()}.tmp`);
   await writeFile(temp, encoded, { mode: 0o600 });
   await rename(temp, latest);
-  const version = resolveInside(versions, `${stamp()}.json`);
-  await writeFile(version, encoded, { mode: 0o600 });
+  if (!unchanged) {
+    const version = resolveInside(versions, `${stamp()}.json`);
+    await writeFile(version, encoded, { mode: 0o600 });
+  }
   const cutoff = Date.now() - RETENTION_DAYS * 864e5;
   for (const name of await readdir(versions)) {
     const path = resolveInside(versions, name);
@@ -182,6 +189,21 @@ const server = createServer(async (req, res) => {
         countFiles(resolveInside(ROOT, 'assets'), (name) => !name.endsWith('.meta.json') && !name.endsWith('.tmp')),
       ]);
       return send(res, 200, { lists: lists?.archivedAt || null, timetables, changeWeeks: changes.filter(validDate).length, assets });
+    }
+
+    if (url.pathname === '/v1/backup-status') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
+      if (Buffer.byteLength(BACKUP_TOKEN) < 32) return send(res, 503, { error: 'Manual backup trigger is not configured' });
+      if (!authorizedWithToken(req, BACKUP_TOKEN)) return send(res, 401, { error: 'Unauthorized' });
+      return send(res, 200, getArchiveBackupStatus());
+    }
+
+    if (url.pathname === '/v1/backup') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+      if (Buffer.byteLength(BACKUP_TOKEN) < 32) return send(res, 503, { error: 'Manual backup trigger is not configured' });
+      if (!authorizedWithToken(req, BACKUP_TOKEN)) return send(res, 401, { error: 'Unauthorized' });
+      const result = startArchiveBackup('manual');
+      return send(res, result.started ? 202 : 409, result.started ? result : { ...result, error: 'A full archive backup is already running.' });
     }
 
     if (!req.url?.startsWith('/v1/ingest/')) return send(res, 404, { error: 'Not found' });

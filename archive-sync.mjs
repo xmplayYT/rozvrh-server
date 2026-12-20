@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const kind = process.argv[2];
-if (!['base', 'changes'].includes(kind)) {
-  console.error('Usage: node archive-sync.mjs <base|changes>');
+if (!['base', 'changes', 'full'].includes(kind)) {
+  console.error('Usage: node archive-sync.mjs <base|changes|full>');
   process.exit(2);
 }
 
@@ -76,16 +76,34 @@ async function syncBase() {
       failed.push(`asset ${asset}: ${e.message}`);
     }
   }
-  console.log(JSON.stringify({ kind, lists: true, timetables: saved, total: items.length, assets: assets.length, failed }, null, 2));
-  if (!saved || failed.length) process.exitCode = 1;
+  return { kind: 'base', lists: true, timetables: saved, total: items.length, assets: assets.length, failed };
 }
 
 async function syncChanges() {
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(new Date());
   const data = await getJson(`${site}/api/changes?week=${date}`, { 'x-key': key, 'x-archive-sync': '1' });
   await postJson(`/v1/ingest/changes?week=${date}`, data);
-  console.log(JSON.stringify({ kind, week: data.mon, days: Object.keys(data.days || {}).length, archivedAt: new Date().toISOString() }));
+  return { kind: 'changes', week: data.mon, days: Object.keys(data.days || {}).length, archivedAt: new Date().toISOString() };
 }
 
-if (kind === 'base') await syncBase();
-else await syncChanges();
+if (kind === 'base') {
+  const result = await syncBase();
+  console.log(JSON.stringify(result, null, 2));
+  if (!result.timetables || result.failed.length) process.exitCode = 1;
+} else if (kind === 'changes') {
+  console.log(JSON.stringify(await syncChanges(), null, 2));
+} else {
+  let base, changes;
+  try {
+    base = await syncBase();
+  } catch (error) {
+    base = { kind: 'base', error: error.message, timetables: 0, total: 0, assets: 0, failed: [] };
+  }
+  try {
+    changes = await syncChanges();
+  } catch (error) {
+    changes = { kind: 'changes', error: error.message };
+  }
+  console.log(JSON.stringify({ kind: 'full', base, changes }, null, 2));
+  if (!base.timetables || base.failed.length || changes.error) process.exitCode = 1;
+}
